@@ -5,12 +5,20 @@ on:
     branches:
       - master
 
+# Never run two publishes at once: they would race on the same tags and release.
+concurrency:
+  group: docker-publish
+  cancel-in-progress: false
+
 jobs:
   docker:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write # create the v<VERSION> tag and GitHub release
       packages: write # push to GitHub Container Registry (ghcr.io)
+    env:
+      DOCKERHUB_IMAGE: yutianqin/scidx-rexec-broker
+      GHCR_IMAGE: ghcr.io/sci-ndp/scidx-rexec-broker
     steps:
       - uses: actions/checkout@v4
 
@@ -37,7 +45,25 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Published versions are immutable: if this VERSION is already in both
+      # registries, skip the build so the existing images (and latest) are
+      # not overwritten. Bump VERSION to publish new images.
+      - name: Check whether this version is already published
+        id: published
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          if docker buildx imagetools inspect "$DOCKERHUB_IMAGE:$VERSION" > /dev/null 2>&1 \
+            && docker buildx imagetools inspect "$GHCR_IMAGE:$VERSION" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Images not published::Version $VERSION is already published, so no images were built or pushed. Bump the VERSION file to publish this change."
+            echo "Version $VERSION is already published; images were not rebuilt. Bump \`VERSION\` to publish." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build and push
+        if: steps.published.outputs.exists != 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -54,7 +80,33 @@ jobs:
             index:org.opencontainers.image.source=https://github.com/${{ github.repository }}
             index:org.opencontainers.image.description=SciDx Remote Execution broker (ZeroMQ proxy between rexec clients and servers)
           tags: |
-            yutianqin/scidx-rexec-broker:${{ steps.version.outputs.VERSION }}
-            yutianqin/scidx-rexec-broker:latest
-            ghcr.io/sci-ndp/scidx-rexec-broker:${{ steps.version.outputs.VERSION }}
-            ghcr.io/sci-ndp/scidx-rexec-broker:latest
+            ${{ env.DOCKERHUB_IMAGE }}:${{ steps.version.outputs.VERSION }}
+            ${{ env.DOCKERHUB_IMAGE }}:latest
+            ${{ env.GHCR_IMAGE }}:${{ steps.version.outputs.VERSION }}
+            ${{ env.GHCR_IMAGE }}:latest
+
+      # One GitHub release per VERSION, tagged v<VERSION> on the commit being
+      # built. Runs even when the images already existed, so a version that
+      # was published before this step was added still gets its release.
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          TAG="v$VERSION"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG already exists."
+            exit 0
+          fi
+          printf '%s\n' \
+            "## Docker images" \
+            "" \
+            '```' \
+            "docker pull $DOCKERHUB_IMAGE:$VERSION" \
+            "docker pull $GHCR_IMAGE:$VERSION" \
+            '```' > release-notes.md
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --notes-file release-notes.md \
+            --generate-notes
