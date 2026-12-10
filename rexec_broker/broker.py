@@ -14,6 +14,7 @@ from rexec_broker.frames import format_identity, log_routing_envelope, split_env
 EVENT_MAP = {}
 HEARTBEAT_FRAME = b"__REXEC_HEARTBEAT__"
 STREAM_CANCEL_FRAME = b"__REXEC_CANCEL__"
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
 
 def setup_event_map(event_map: list):
     logging.debug("Event names:")
@@ -51,7 +52,14 @@ class RExecBroker:
         self.backend_socket.bind(self.backend_zmq_addr)
         self.backend_socket.setsockopt(zmq.ROUTER_MANDATORY, 1) # enable mandatory routing
 
-        self.control_zmq_addr = "tcp://*:" + args.control_port
+        # The control socket is unauthenticated (TERMINATE shuts the broker down),
+        # so it binds to loopback by default: reachable only from inside the pod.
+        if args.control_host not in LOOPBACK_HOSTS:
+            logging.warning(
+                "Control socket bound to %s; anyone who can reach it can shut the broker down.",
+                args.control_host,
+            )
+        self.control_zmq_addr = f"tcp://{args.control_host}:{args.control_port}"
         self.control_socket = self.zmq_context.socket(zmq.REP)
         self.control_socket.bind(self.control_zmq_addr)
 

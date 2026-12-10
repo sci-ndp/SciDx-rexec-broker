@@ -17,11 +17,6 @@ spec:
       port: 5559
       targetPort: 5559
       nodePort: 30001
-    - name: "control-port"
-      protocol: TCP
-      port: 5561
-      targetPort: 5561
-      nodePort: 30002
   type: NodePort
   # loadBalancerClass: service.k8s.aws/nlb
 ---
