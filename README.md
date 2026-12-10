@@ -1,4 +1,7 @@
 # SciDx Remote Execution Broker
+
+[![Docker Hub version](https://img.shields.io/docker/v/yutianqin/scidx-rexec-broker?sort=semver&label=docker%20hub)](https://hub.docker.com/r/yutianqin/scidx-rexec-broker)
+
 This repository contains the implementation of remote execution broker in [SciDx software stack](https://scidx.sci.utah.edu/) with the support to [DataSpaces](https://dataspaces.sci.utah.edu/) Data Staging framework. It routes the client requests to the horizontally-scaled backend servers and allows both the user client and backend server to connect to a fixed ip address.
 
 ## Requirements
@@ -24,6 +27,15 @@ optional arguments:
 The control port is unauthenticated: a `TERMINATE` message on it shuts the broker down.
 It therefore binds to `127.0.0.1` by default and is not exposed by the k8s Service.
 To use it in a cluster, run a client from inside the broker pod (`kubectl exec`).
+
+## Docker Image
+
+Every push to `master` builds `linux/amd64` and `linux/arm64` images tagged with the `VERSION` file and `latest`, published to both registries:
+
+```Bash
+docker pull yutianqin/scidx-rexec-broker:latest          # Docker Hub
+docker pull ghcr.io/sci-ndp/scidx-rexec-broker:latest    # GitHub Container Registry
+```
 
 ## K8s Deployment
 1. make sure the auth API URL in `k8s/kustomization.yaml` is set correctly.

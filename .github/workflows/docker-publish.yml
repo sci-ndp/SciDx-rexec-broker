@@ -8,6 +8,9 @@ on:
 jobs:
   docker:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push to GitHub Container Registry (ghcr.io)
     steps:
       - uses: actions/checkout@v4
 
@@ -27,12 +30,31 @@ jobs:
           username: ${{ secrets.YUTIANQ_DH_USERNAME }}
           password: ${{ secrets.YUTIANQ_DH_PAT }}
 
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
+          # The source label links the ghcr.io package to this repo, so it is
+          # listed under "Packages" on the repo page. Multi-platform images are
+          # read from the index, so set it as an index annotation too.
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=SciDx Remote Execution broker (ZeroMQ proxy between rexec clients and servers)
+            org.opencontainers.image.version=${{ steps.version.outputs.VERSION }}
+          annotations: |
+            index:org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            index:org.opencontainers.image.description=SciDx Remote Execution broker (ZeroMQ proxy between rexec clients and servers)
           tags: |
             yutianqin/scidx-rexec-broker:${{ steps.version.outputs.VERSION }}
             yutianqin/scidx-rexec-broker:latest
+            ghcr.io/sci-ndp/scidx-rexec-broker:${{ steps.version.outputs.VERSION }}
+            ghcr.io/sci-ndp/scidx-rexec-broker:latest
