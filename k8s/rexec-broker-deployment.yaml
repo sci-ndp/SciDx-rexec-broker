@@ -21,8 +21,6 @@ spec:
               protocol: TCP
             - containerPort: 5560
               protocol: TCP
-            - containerPort: 5561
-              protocol: TCP
           env:
             - name: AUTH_API_URL
               value: "https://idp.nationaldataplatform.org/temp/information" # default auth API URL if not set in kustomization

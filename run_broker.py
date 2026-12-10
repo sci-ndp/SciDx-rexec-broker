@@ -21,6 +21,12 @@ if __name__ == "__main__":
     )
 
     parser.add_argument(
+        "--control_host", type=str, default="127.0.0.1",
+        help="The interface the control port binds to. Defaults to 127.0.0.1 so it is "
+             "reachable only from inside the broker's pod/host; it is unauthenticated."
+    )
+
+    parser.add_argument(
         "--auth_api_url", type=str, default=os.environ.get("AUTH_API_URL"),
         help="Auth API URL for token validation."
     )

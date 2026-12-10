@@ -7,7 +7,7 @@ This repository contains the implementation of remote execution broker in [SciDx
 
 ## Usage
 ```Bash
-python3 run_broker.py [-h] [--client_port CLIENT_PORT] [--server_port SERVER_PORT] [--control_port CONTROL_PORT]
+python3 run_broker.py [-h] [--client_port CLIENT_PORT] [--server_port SERVER_PORT] [--control_port CONTROL_PORT] [--control_host CONTROL_HOST]
 
 optional arguments:
   -h, --help            show this help message and exit
@@ -17,7 +17,13 @@ optional arguments:
                         The port for listening the servers' requests. [0-65535]
   --control_port CONTROL_PORT
                         The port for listening the termination signal. [0-65535]
+  --control_host CONTROL_HOST
+                        The interface the control port binds to. Defaults to 127.0.0.1.
 ```
+
+The control port is unauthenticated: a `TERMINATE` message on it shuts the broker down.
+It therefore binds to `127.0.0.1` by default and is not exposed by the k8s Service.
+To use it in a cluster, run a client from inside the broker pod (`kubectl exec`).
 
 ## K8s Deployment
 1. make sure the auth API URL in `k8s/kustomization.yaml` is set correctly.
