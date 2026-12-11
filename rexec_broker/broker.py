@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import logging
 import os
 import threading
@@ -67,6 +69,13 @@ class RExecBroker:
         if not self.auth_api_url:
             raise RuntimeError("AUTH_API_URL is required to validate execution tokens.")
 
+        # Servers connect with a routing id the deployment API derives from this key, so
+        # only the user's own server can claim it. Without it, the id is the plain user id,
+        # which any process inside the cluster can claim.
+        self.routing_key = os.environ.get("REXEC_ROUTING_KEY", "").encode("utf-8")
+        if not self.routing_key:
+            logging.warning("REXEC_ROUTING_KEY not set; servers are routed by plain user id.")
+
         self.debug = False
         if args.loglevel == logging.DEBUG:
             if zmq.zmq_version_info() > (4, 0):
@@ -87,6 +96,15 @@ class RExecBroker:
             return
         payload = dill.dumps(message)
         self.frontend_socket.send_multipart(envelope + [b"", payload])
+
+    def _server_id(self, user_id: str) -> bytes:
+        """
+        Routing id of the user's server: HMAC-SHA256(REXEC_ROUTING_KEY, user_id) in hex.
+        Must match how the deployment API sets the server's REXEC_USER_ID.
+        """
+        if not self.routing_key:
+            return user_id.encode("utf-8")
+        return hmac.new(self.routing_key, user_id.encode("utf-8"), hashlib.sha256).hexdigest().encode("ascii")
 
     def _record_server_activity(self, server_id: bytes) -> None:
         self.server_last_seen[server_id] = time.monotonic()
@@ -151,8 +169,8 @@ class RExecBroker:
                     self._reply_error(envelope, "Token validation failed.")
                     continue
                 
-                # Use user_id as server_id for routing; this assumes a 1:1 mapping between users and servers,
-                server_id = user_id.encode("utf-8")
+                # Route to the user's server; this assumes a 1:1 mapping between users and servers
+                server_id = self._server_id(user_id)
 
                 # Route CANCEL request:
                 # client origin cancel request: body(token, "__REXEC_CANCEL__", "keyboard_interrupt")
